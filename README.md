@@ -31,11 +31,11 @@
 
 ## 版本与更新
 
-- `versionName`：`<上游版本>-MMDDa`（例如 `2.6.2-1210a`，不超过 16 字符）
-- 关于页一行：`2.6.2 · 1210 · <短哈希>`
-- `versionCode`：`YYYYMMDD` + 当日序号，例如 `2026121001`
-- Git 标签：`v2.6.2-1210a+<短哈希>`
-- `pubspec.yaml` 的 `version` 只能是 Dart semver（`2.6.2+2026121001`）。真正写进 APK、关于页和日志的是 `lib/build_config.dart` 里的 `2.6.2-1210a`，由 `build_fork.sh` 用 `--build-name` 传给 Flutter。
+- `versionName`：`<上游版本>-MMDDa`（例如 `2.6.2-1214a`，不超过 16 字符）
+- 关于页一行：`2.6.2 · 1214 · <短哈希>`
+- `versionCode`：`YYYYMMDD` + 当日序号，例如 `2026121401`
+- Git 标签：`v2.6.2-1214a+<短哈希>`
+- `pubspec.yaml` 的 `version` 只能是 Dart semver（`2.6.2+2026121401`）。真正写进 APK、关于页和日志的是 `lib/build_config.dart` 里的 `2.6.2-1214a`，由 `build_fork.sh` 用 `--build-name` 传给 Flutter。
 - 应用内检查更新只看本仓库 Release，用 `versionCode` 比较，不再用官方构建时间。
 
 ## 如何同步上游
@@ -69,7 +69,7 @@ flutter test test/plugin/pl_player/player_controls_widget_test.dart \
 ```bash
 bash lib/scripts/build_fork.sh
 flutter build apk --release --split-per-abi \
-  --build-name=2.6.2-1210a --build-number=2026121001 \
+  --build-name=2.6.2-1214a --build-number=2026121401 \
   --dart-define-from-file=pili_release.json
 ```
 
