@@ -631,6 +631,12 @@ abstract final class Pref {
     defaultValue: HttpString.sponsorBlockBaseUrl,
   );
 
+  /// 当前空降服务器连不上时按社区列表换一台。默认开启。
+  static bool get blockServerFailover => _setting.get(
+    SettingBoxKey.blockServerFailover,
+    defaultValue: true,
+  );
+
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);
 
