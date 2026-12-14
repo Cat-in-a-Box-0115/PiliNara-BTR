@@ -270,6 +270,7 @@ abstract final class SettingBoxKey {
       blockUserID = 'blockUserID',
       blockToast = 'blockToast',
       blockServer = 'blockServer',
+      blockServerFailover = 'blockServerFailover',
       blockSkipWhenSeekIntoSegment = 'blockSkipWhenSeekIntoSegment',
       blockTrack = 'blockTrack';
 
@@ -376,7 +377,9 @@ abstract final class LocalCacheKey {
       remarkMids = 'remarkMids',
       cdnNodeList = 'cdnNodeList',
       cdnNodeListTime = 'cdnNodeListTime',
-      cdnNodeRegion = 'cdnNodeRegion';
+      cdnNodeRegion = 'cdnNodeRegion',
+      sponsorBlockServerList = 'sponsorBlockServerList',
+      sponsorBlockServerListTime = 'sponsorBlockServerListTime';
 }
 
 abstract final class VideoBoxKey {

@@ -4,11 +4,13 @@ import 'package:PiliPlus/common/widgets/scaffold/simple_scaffold.dart';
 import 'package:PiliPlus/http/constants.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/http/sponsor_block.dart';
+import 'package:PiliPlus/http/sponsor_block_client.dart';
+import 'package:PiliPlus/http/sponsor_block_servers.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
+import 'package:PiliPlus/pages/sponsor_block/server_dialog.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -40,6 +42,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   bool _blockToast = Pref.blockToast;
   bool _blockSkipWhenSeekIntoSegment = Pref.blockSkipWhenSeekIntoSegment;
   String _blockServer = Pref.blockServer;
+  bool _blockServerFailover = Pref.blockServerFailover;
   bool _blockTrack = Pref.blockTrack;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
@@ -49,8 +52,22 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   @override
   void initState() {
     super.initState();
+    _prepareServerList();
     _checkServerStatus();
     _getUserInfo();
+  }
+
+  Future<void> _prepareServerList() async {
+    await SponsorBlockClient.ensureLoaded();
+    if (mounted) setState(() {});
+    final updated = await SponsorBlockClient.refreshIfStale();
+    if (updated && mounted) setState(() {});
+  }
+
+  void _syncActiveServer() {
+    final active = Pref.blockServer;
+    if (!mounted || active == _blockServer) return;
+    setState(() => _blockServer = active);
   }
 
   @override
@@ -61,6 +78,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
 
   Future<void> _checkServerStatus() async {
     _serverStatus.value = (await SponsorBlock.uptimeStatus()).isSuccess;
+    _syncActiveServer();
   }
 
   Future<void> _getUserInfo() async {
@@ -69,6 +87,34 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       'minutesSaved',
       'segmentCount',
     ], userId: _userId);
+    _syncActiveServer();
+  }
+
+  String _serverDetail() {
+    final failover = _blockServerFailover ? '自动切换开' : '自动切换关';
+    if (!SponsorBlockClient.isLoaded) return failover;
+    final meta = SponsorBlockClient.find(_blockServer);
+    if (meta != null) return '${meta.summary} · $failover';
+    final current = SponsorBlockServers.normalize(_blockServer);
+    final builtin = SponsorBlockServers.normalize(
+      HttpString.sponsorBlockBaseUrl,
+    );
+    if (current != null && current == builtin) return '内置默认 · $failover';
+    return '自定义 · $failover';
+  }
+
+  Future<void> _pickServer() async {
+    await SponsorBlockClient.ensureLoaded();
+    if (!mounted) return;
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (_) => SponsorBlockServerDialog(current: _blockServer),
+    );
+    if (picked == null || !mounted) return;
+    if (!SponsorBlockClient.saveServer(picked, userChosen: true)) return;
+    setState(() => _blockServer = Pref.blockServer);
+    _checkServerStatus();
+    _getUserInfo();
   }
 
   Widget _blockLimitItem(
@@ -344,73 +390,53 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   );
 
   Widget _blockServerItem(
+    TextStyle titleStyle,
+    TextStyle subTitleStyle,
+  ) => ListTile(
+    dense: true,
+    onTap: _pickServer,
+    title: Text(
+      '服务器地址',
+      style: titleStyle,
+    ),
+    subtitle: Text(
+      '$_blockServer\n${_serverDetail()}',
+      style: subTitleStyle,
+    ),
+  );
+
+  Widget _blockFailoverItem(
+    TextStyle titleStyle,
+    TextStyle subTitleStyle,
+  ) => ListTile(
+    dense: true,
+    onTap: () {
+      setState(() => _blockServerFailover = !_blockServerFailover);
+      setting.put(SettingBoxKey.blockServerFailover, _blockServerFailover);
+    },
+    title: Text('自动切换服务器', style: titleStyle),
+    subtitle: Text(
+      '连不上、超时或 5xx 时按列表顺序改试，并记住可用的服务器。没有片段（404）不会切换。提交片段时只在请求没送到服务器（或 502/503/504）时再试一个可写服务器，避免重复提交。',
+      style: subTitleStyle,
+    ),
+    trailing: Transform.scale(
+      alignment: Alignment.centerRight,
+      scale: 0.8,
+      child: Switch(
+        value: _blockServerFailover,
+        onChanged: (val) {
+          setState(() => _blockServerFailover = val);
+          setting.put(SettingBoxKey.blockServerFailover, val);
+        },
+      ),
+    ),
+  );
+
+  Widget _serverStatusItem(
     ThemeData theme,
     TextStyle titleStyle,
     TextStyle subTitleStyle,
-  ) => Builder(
-    builder: (context) {
-      return ListTile(
-        dense: true,
-        onTap: () {
-          _textController.text = _blockServer;
-          showDialog(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: Text('服务器地址', style: titleStyle),
-              content: TextFormField(
-                keyboardType: TextInputType.url,
-                controller: _textController,
-                autofocus: true,
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('重置'),
-                ),
-                TextButton(
-                  onPressed: Get.back,
-                  child: Text(
-                    '取消',
-                    style: TextStyle(
-                      color: theme.colorScheme.outline,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('确定'),
-                ),
-              ],
-            ),
-          );
-        },
-        title: Text(
-          '服务器地址',
-          style: titleStyle,
-        ),
-        subtitle: Text(
-          _blockServer,
-          style: subTitleStyle,
-        ),
-      );
-    },
-  );
-
-  Widget _serverStatusItem(ThemeData theme, TextStyle titleStyle) => Obx(
+  ) => Obx(
     () {
       String status;
       Color? color;
@@ -431,6 +457,7 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           _checkServerStatus();
         },
         title: Text('服务器状态', style: titleStyle),
+        subtitle: Text(_blockServer, style: subTitleStyle),
         trailing: Text(
           status,
           style: TextStyle(fontSize: 13, color: color),
@@ -524,7 +551,9 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
       body: CustomScrollView(
         slivers: [
           dividerL,
-          SliverToBoxAdapter(child: _serverStatusItem(theme, titleStyle)),
+          SliverToBoxAdapter(
+            child: _serverStatusItem(theme, titleStyle, subTitleStyle),
+          ),
           dividerL,
           SliverToBoxAdapter(
             child: _blockLimitItem(theme, titleStyle, subTitleStyle),
@@ -557,7 +586,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           ),
           sliverDivider,
           SliverToBoxAdapter(
-            child: _blockServerItem(theme, titleStyle, subTitleStyle),
+            child: _blockServerItem(titleStyle, subTitleStyle),
+          ),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: _blockFailoverItem(titleStyle, subTitleStyle),
           ),
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),
